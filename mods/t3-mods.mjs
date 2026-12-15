@@ -19,16 +19,32 @@ const PORT_ARGS = `--remote-debugging-port=${PORT} --remote-debugging-address=12
 // restart picks the first port nobody is listening on.
 let port = PORT;
 const portArgs = (p) => [`--remote-debugging-port=${p}`, "--remote-debugging-address=127.0.0.1"];
+const T3_DIR = join(process.env.LOCALAPPDATA, "Programs", "t3code");
+const T3_EXE_NAME = (() => {
+  try {
+    const names = readdirSync(T3_DIR).filter((n) => /^T3 Code.*\.exe$/i.test(n) && !/^Uninstall/i.test(n));
+    return names.find((n) => /Nightly/i.test(n)) || names.find((n) => /Beta/i.test(n)) || names[0] || "T3 Code (Nightly).exe";
+  } catch { return "T3 Code (Nightly).exe"; }
+})();
+const T3_EXE = join(T3_DIR, T3_EXE_NAME);
 function runningPort() {
-  const ps = "(Get-CimInstance Win32_Process -Filter \"Name='T3 Code (Beta).exe'\" | Where-Object { $_.CommandLine -notmatch '--type=' -and $_.CommandLine -match 'remote-debugging-port' } | Select-Object -First 1).CommandLine";
-  try { return Number(/remote-debugging-port=(\d+)/.exec(execFileSync("powershell", ["-NoProfile", "-Command", ps], { encoding: "utf8" }))?.[1]) || null; } catch { return null; }
+  const ps = "(Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'T3 Code*.exe' -and $_.CommandLine -notmatch '--type=' -and $_.CommandLine -match 'remote-debugging-port' } | Select-Object -First 1).CommandLine";
+  try {
+    const cmd = execFileSync("powershell", ["-NoProfile", "-Command", ps], { encoding: "utf8" }).trim();
+    const m = /remote-debugging-port=(\d+)/.exec(cmd);
+    const p = Number(m?.[1]);
+    if (p > 0) return p;
+    const udd = /--user-data-dir=(?:"([^"]+)"|(\S+))/.exec(cmd);
+    const dir = udd?.[1] || udd?.[2] || join(process.env.APPDATA || "", "t3code-v2");
+    const active = Number(readFileSync(join(dir, "DevToolsActivePort"), "utf8").split(/\r?\n/)[0]?.trim());
+    return active > 0 ? active : null;
+  } catch { return null; }
 }
 function freePort() {
   const out = execFileSync("netstat", ["-ano", "-p", "TCP"], { encoding: "utf8" });
   for (let p = PORT; p < PORT + 40; p++) if (!new RegExp(`:${p}\\s+\\S+\\s+LISTENING`).test(out)) return p;
   return PORT;
 }
-const T3_EXE = join(process.env.LOCALAPPDATA, "Programs", "t3code", "T3 Code (Beta).exe");
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BUNDLE = join(HERE, "dist", "t3-scenes.js");
 const LIVE = join(HERE, "dist", "t3-mods.live.js");
@@ -66,8 +82,8 @@ async function targets() {
 }
 
 function t3Running() {
-  const out = execFileSync("tasklist", ["/FI", "IMAGENAME eq T3 Code (Beta).exe", "/FO", "CSV", "/NH"], { encoding: "utf8" });
-  return out.includes("T3 Code (Beta).exe");
+  const out = execFileSync("tasklist", ["/FI", `IMAGENAME eq ${T3_EXE_NAME}`, "/FO", "CSV", "/NH"], { encoding: "utf8" });
+  return out.includes(T3_EXE_NAME);
 }
 
 // T3's taskbar, Start menu and desktop shortcuts launch it with the port. An update that
@@ -78,7 +94,7 @@ function fixShortcuts() {
     $places = "$env:APPDATA\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar", "$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs", "$env:USERPROFILE\\Desktop"
     Get-ChildItem $places -Filter 'T3 Code*.lnk' -ErrorAction SilentlyContinue | ForEach-Object {
       $s = $shell.CreateShortcut($_.FullName)
-      if ($s.TargetPath -like '*T3 Code (Beta).exe' -and $s.Arguments -notlike '*remote-debugging-port=${PORT} *') {
+      if ($s.TargetPath -like '*T3 Code*.exe' -and $s.Arguments -notlike '*remote-debugging-port=${PORT} *') {
         $rest = ($s.Arguments -replace '--remote-debugging-(port|address)=\\S+', '').Trim()
         $s.Arguments = ('${PORT_ARGS} ' + $rest).Trim(); $s.Save(); "fixed $($_.Name)"
       }
@@ -95,9 +111,9 @@ async function ensureT3() {
       process.exit(1);
     }
     // T3 can refuse a polite close (it keeps running in the tray), so a refusal falls through to a forced one.
-    try { execFileSync("taskkill", ["/IM", "T3 Code (Beta).exe", "/T"], { stdio: "ignore" }); } catch {}
+    try { execFileSync("taskkill", ["/IM", T3_EXE_NAME, "/T"], { stdio: "ignore" }); } catch {}
     for (let i = 0; i < 40 && t3Running(); i++) await sleep(250);
-    if (t3Running()) try { execFileSync("taskkill", ["/IM", "T3 Code (Beta).exe", "/T", "/F"], { stdio: "ignore" }); } catch {}
+    if (t3Running()) try { execFileSync("taskkill", ["/IM", T3_EXE_NAME, "/T", "/F"], { stdio: "ignore" }); } catch {}
     for (let i = 0; i < 40 && t3Running(); i++) await sleep(250);
     await sleep(1000); // its single-instance lock goes a moment after the process
   }
@@ -458,7 +474,7 @@ const MAIN_SWAP = join(dirname(fileURLToPath(import.meta.url)), "main-swap.js");
 const MAIN_WCO = join(dirname(fileURLToPath(import.meta.url)), "main-wco.js"); // window buttons as tall as the compact bar
 let patchedPid = null;
 function t3MainPid() {
-  const ps = "(Get-CimInstance Win32_Process -Filter \"Name='T3 Code (Beta).exe'\" | Where-Object { $_.CommandLine -notmatch '--type=' -and $_.CommandLine -match 'remote-debugging-port' } | Select-Object -First 1).ProcessId";
+  const ps = "(Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'T3 Code*.exe' -and $_.CommandLine -notmatch '--type=' -and $_.CommandLine -match 'remote-debugging-port' } | Select-Object -First 1).ProcessId";
   try { return Number(execFileSync("powershell", ["-NoProfile", "-Command", ps], { encoding: "utf8" }).trim()) || null; } catch { return null; }
 }
 async function inspectorTarget() {
@@ -518,7 +534,7 @@ async function patchServer() {
   if (!has(SERVER_REVEAL)) return;
   if (Date.now() - revealCheck < 60000) return; // a PowerShell lookup: once a minute is plenty
   revealCheck = Date.now();
-  const ps = "(Get-CimInstance Win32_Process -Filter \"Name='T3 Code (Beta).exe'\" | Where-Object { $_.CommandLine -match 'server.asar.apps.server.dist.bin.mjs' } | Select-Object -First 1).ProcessId";
+  const ps = "(Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'T3 Code*.exe' -and $_.CommandLine -match 'server.asar.apps.server.dist.bin.mjs' } | Select-Object -First 1).ProcessId";
   let pid = null;
   try { pid = Number(execFileSync("powershell", ["-NoProfile", "-Command", ps], { encoding: "utf8" }).trim()) || null; } catch {}
   if (!pid || pid === revealPid) return;
@@ -577,14 +593,14 @@ function inject(target) {
       // Registered scripts live as long as this connection, so it stays open for the window's life.
       send("Page.addScriptToEvaluateOnNewDocument", { source: src });
       send("Runtime.evaluate", { expression: src });
-      console.log(`scenes on: ${target.url}`);
+      log(`scenes on: ${target.url}`);
     };
     ws.onclose = () => resolve();
     ws.onerror = () => resolve();
   });
 }
 
-if (WATCH) fixShortcuts(); else await ensureT3();
+if (WATCH) { fixShortcuts(); port = runningPort() ?? PORT; log(`watching T3 (${T3_EXE_NAME}) on port ${port}`); } else await ensureT3();
 const live = new Map();
 let seen = false, misses = 0;
 for (;;) {

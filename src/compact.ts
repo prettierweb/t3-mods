@@ -140,10 +140,8 @@ const COMPACT_CSS = `
   #t3s-plan-pop li.now::before { content: "→"; color: var(--app-theme-accent, var(--foreground)); }
   #t3s-plan-pop li.open::before { content: "○"; color: var(--muted-foreground); }
   #t3s-plan-pop p { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border); color: var(--muted-foreground); line-height: 1.45; }
-  /* denser: the resting message box is one row (the model picker shows once you click in), status
-     rows that repeat the top bar are gone, and T3's shimmer on the running step (a repaint every
-     frame, ~10% of a core per pane) is still */
-  html[data-t3-compact] [data-chat-composer-mobile-collapsed] > div:has(> div > [data-chat-composer-resting-controls]) { display: none !important; }
+  /* keep the resting controls (including the model picker) visible in compact mode and lanes;
+     still turn off T3's shimmer on the running step (~10% of a core per pane) */
   html[data-t3-compact] [data-chat-composer-mobile-collapsed] { padding-bottom: 0 !important; min-height: 0 !important; }
   html[data-t3-compact] [data-chat-composer-mobile-collapsed] > div:first-child { min-height: 0 !important; padding-block: 4px !important; }
   html[data-t3-compact] .live-tool-shine { animation: none !important; }
@@ -174,13 +172,13 @@ const COMPACT_CSS = `
   /* every pane rests and types in the same one row: the controls stay on the right and the text grows upward; only dictation takes the full width */
   html[data-t3-compact] [data-chat-composer-surface]:has([data-chat-composer-footer][data-t3dict]) [data-chat-composer-body] { flex-basis: 100%; }
   html[data-t3-compact] [data-chat-composer-body] [data-composer-rich-text] + * , html[data-t3-compact] [data-chat-composer-body] .text-placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  html[data-t3-compact] [data-chat-composer-footer] { flex: 0 1 auto; margin-left: auto; padding: 0 4px 2px !important; }
+  html[data-t3-compact] [data-chat-composer-footer] { flex: 0 0 auto; margin-left: auto; padding: 0 4px 2px !important; }
   html[data-t3-compact] [data-chat-composer-footer][data-t3dict] { flex-basis: 100%; }
   html[data-t3-compact] [data-chat-composer-footer] > div:first-child { margin-inline-end: 0 !important; }
-  html[data-t3-compact] [data-chat-composer-footer] :is([data-chat-composer-actions], [data-chat-composer-controls]) { flex: 0 1 auto !important; gap: 1px !important; }
+  html[data-t3-compact] [data-chat-composer-footer] :is([data-chat-composer-actions], [data-chat-composer-controls]) { flex: 0 0 auto !important; gap: 1px !important; }
   html[data-t3-compact] [data-chat-composer-footer] button { height: 24px !important; min-height: 0 !important; }
   html[data-t3-compact] [data-chat-composer-footer] button:not([data-chat-provider-model-picker]) { width: 24px !important; }
-  html[data-t3-compact] [data-chat-composer-footer] [data-chat-provider-model-picker] { font-size: 12px !important; padding-inline: 5px !important; }
+  html[data-t3-compact] [data-chat-composer-footer] [data-chat-provider-model-picker] { flex: 0 0 auto !important; width: auto !important; display: inline-flex !important; font-size: 12px !important; padding-inline: 5px !important; }
   html[data-t3-compact] [data-chat-composer-footer] [data-chat-provider-model-picker] span { line-height: 18px !important; }
   html[data-t3-compact] [data-composer-rich-text] { font-size: 12.5px !important; line-height: 18px !important; min-height: calc(1lh + 8px) !important; }
   /* smaller text */
